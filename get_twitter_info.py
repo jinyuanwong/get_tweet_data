@@ -4,6 +4,7 @@ Twitter账户信息获取脚本
 从API获取Twitter用户信息并保存到文件
 """
 
+import argparse
 import requests
 import json
 import os
@@ -40,17 +41,29 @@ def extract_username(url):
     
     return username
 
-def get_twitter_info(username, api_key):
+def get_twitter_info(username, api_key=None, *, blipbird=False):
     """调用API获取Twitter用户信息"""
-    # API端点
-    url = f"https://api.twitterapi.io/twitter/user/info?userName={username}"
-    
+    if blipbird:
+        if api_key is not None:
+            raise ValueError("不能将旧密钥传给 Blipbird")
+        api_key = os.getenv("BLIPBIRD_API_KEY", "").strip()
+        if not api_key:
+            sys.exit("请设置 BLIPBIRD_API_KEY")
+        url = "https://api.blipbird.com/twitter/user/info"
+    else:
+        url = "https://api.twitterapi.io/twitter/user/info"
+
     # 请求头
     headers = {"X-API-Key": api_key}
     
     try:
         print(f"📡 正在获取 @{username} 的信息...")
-        response = requests.get(url, headers=headers)
+        response = requests.get(
+            url, headers=headers, params={"userName": username},
+            timeout=30, allow_redirects=False,
+        )
+        if response.is_redirect:
+            return None
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException as e:
@@ -59,10 +72,12 @@ def get_twitter_info(username, api_key):
 
 def parse_user_data(data):
     """解析用户数据，提取所需信息"""
-    if not data or data.get('status') != 'success':
+    if not isinstance(data, dict) or data.get('status') != 'success':
         return None
     
-    user_data = data.get('data', {})
+    user_data = data.get('data')
+    if not isinstance(user_data, dict) or not user_data.get('userName'):
+        return None
     
     # 提取所需信息
     result = {
@@ -122,7 +137,10 @@ def save_results(results, output_file='output.md'):
 def main():
     """主函数"""
     # 获取API密钥
-    api_key = get_api_key()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--blipbird", action="store_true", help="使用 BLIPBIRD_API_KEY 按账户付费查询")
+    args = parser.parse_args()
+    api_key = None if args.blipbird else get_api_key()
     
     # 读取URL文件
     try:
@@ -143,13 +161,14 @@ def main():
     for url in urls:
         username = extract_username(url)
         if username:
-            data = get_twitter_info(username, api_key)
-            if data:
-                result = parse_user_data(data)
-                if result:
-                    results.append(result)
-                    print(f"✅ 成功获取 @{username} 的信息")
-    
+            data = get_twitter_info(username, api_key, blipbird=args.blipbird)
+            result = parse_user_data(data)
+            if args.blipbird and not result:
+                sys.exit(f"@{username} 查询失败，保留原有 output.md")
+            if result:
+                results.append(result)
+                print(f"✅ 成功获取 @{username} 的信息")
+
     # 保存结果
     if results:
         save_results(results)
