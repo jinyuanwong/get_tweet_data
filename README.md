@@ -8,7 +8,11 @@
 
 ### 第一步：设置 API 密钥
 
-在终端里输入：
+原来的 TwitterAPI.io 已停服，旧密钥不能恢复查询。若选择 Blipbird，请单独设置
+环境变量 `BLIPBIRD_API_KEY`，然后运行 `./run.sh --blipbird`。每个账户单独查询并按返回的资料计费。
+任一查询失败时停止操作，保留原有 `output.md`。
+
+不加 `--blipbird` 会沿用原接口和以下配置：
 ```bash
 export X_API_KEY='你的API密钥'
 ```
